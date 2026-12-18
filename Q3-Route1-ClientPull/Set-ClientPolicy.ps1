@@ -17,7 +17,7 @@
 param()
 
 # ============================ POLICY SETTINGS ============================
-$PolicyVersion = '1.0'
+$PolicyVersion = '2.0'
 $RepoRawBase   = 'https://raw.githubusercontent.com/01100001-0/SNA-Lab-GPO-Alternative/main/Q3-Route1-ClientPull'
 $WallpaperUrl  = "$RepoRawBase/assets/wallpaper-v$PolicyVersion.jpg"
 
