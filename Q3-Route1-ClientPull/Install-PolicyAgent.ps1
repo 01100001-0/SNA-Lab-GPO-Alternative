@@ -64,8 +64,11 @@ $agentCode = @'
 # SNA Lab Route 1 - client pull agent. Runs as SYSTEM every minute (Task: SNA-Lab-PolicyAgent).
 $ErrorActionPreference = 'Stop'
 $ProgressPreference    = 'SilentlyContinue'
-$PolicyUrl = '__POLICY_URL__'
-$Root      = Join-Path $env:ProgramData 'SNAPolicy'
+$PolicyUrl  = '__POLICY_URL__'
+$Repo       = '01100001-0/SNA-Lab-GPO-Alternative'
+$Branch     = 'main'
+$PolicyPath = 'Q3-Route1-ClientPull/Set-ClientPolicy.ps1'
+$Root       = Join-Path $env:ProgramData 'SNAPolicy'
 $Log       = Join-Path $Root 'logs\agent.log'
 $Policy    = Join-Path $Root 'Set-ClientPolicy.ps1'
 $Download  = Join-Path $Root 'Set-ClientPolicy.download.ps1'
@@ -73,7 +76,22 @@ $HashFile  = Join-Path $Root 'last-applied.sha256'
 function Write-AgentLog([string]$Message) { Add-Content -Path $Log -Value ('{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message) }
 try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    $url = '{0}?nocache={1}' -f $PolicyUrl, [DateTime]::UtcNow.Ticks
+    # Newest commit SHA from the GitHub API (a 304 answer re-uses the stored SHA); the raw URL pinned to that SHA is never stale.
+    # If the API is unavailable or rate limited, fall back to the branch raw URL (GitHub's CDN may serve it up to 5 min old).
+    $sha = $null
+    $shaFile = Join-Path $Root 'api.sha'; $etagFile = Join-Path $Root 'api.etag'
+    $apiHeaders = @{ Accept = 'application/vnd.github.sha'; 'User-Agent' = 'SNA-Lab-PolicyAgent' }
+    if ((Test-Path $shaFile) -and (Test-Path $etagFile)) { $apiHeaders['If-None-Match'] = (Get-Content $etagFile -Raw).Trim() }
+    try {
+        $api = Invoke-WebRequest -Uri "https://api.github.com/repos/$Repo/commits/$Branch" -Headers $apiHeaders -UseBasicParsing -TimeoutSec 15
+        $body = $api.Content; if ($body -is [byte[]]) { $body = [Text.Encoding]::ASCII.GetString($body) }
+        $sha = ([string]$body).Trim()
+        Set-Content -Path $shaFile -Value $sha
+        Set-Content -Path $etagFile -Value $api.Headers['ETag']
+    } catch {
+        if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 304) { $sha = (Get-Content $shaFile -Raw).Trim() }
+    }
+    $url = if ($sha -match '^[0-9a-f]{40}$') { "https://raw.githubusercontent.com/$Repo/$sha/$PolicyPath" } else { '{0}?nocache={1}' -f $PolicyUrl, [DateTime]::UtcNow.Ticks }
     Invoke-WebRequest -Uri $url -OutFile $Download -UseBasicParsing -Headers @{ 'Cache-Control' = 'no-cache' }
     Set-Content -Path (Join-Path $Root 'last-check.txt') -Value (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
     $newHash = (Get-FileHash -Path $Download -Algorithm SHA256).Hash
@@ -81,7 +99,8 @@ try {
     if ($newHash -eq $oldHash) { Remove-Item $Download -Force; return }
     $version = if ((Get-Content $Download -Raw) -match "\`$PolicyVersion\s*=\s*'([^']+)'") { $Matches[1] } else { 'unknown' }
     Move-Item -Path $Download -Destination $Policy -Force
-    Write-AgentLog "GitHub change detected -> policy v$version (SHA256 $($newHash.Substring(0,12))). Executing..."
+    $source = if ($sha) { "commit $($sha.Substring(0,7))" } else { 'branch main' }
+    Write-AgentLog "GitHub change detected ($source) -> policy v$version (SHA256 $($newHash.Substring(0,12))). Executing..."
     & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $Policy | Out-Null
     if ($LASTEXITCODE -eq 0) {
         Set-Content -Path $HashFile -Value $newHash
@@ -132,7 +151,7 @@ Register-ScheduledTask -TaskName $WallTask -Action $wallAction -Trigger (New-Sch
     -Description 'SNA Lab Route 1: paints the corporate wallpaper for the logged-on user.' -Force | Out-Null
 
 # ------------------------------------------------------------------ 4. First pull now
-Remove-Item (Join-Path $Root 'last-applied.sha256') -Force -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $Root 'last-applied.sha256'), (Join-Path $Root 'api.sha'), (Join-Path $Root 'api.etag') -Force -ErrorAction SilentlyContinue
 $linesBefore = if (Test-Path $AgentLog) { @(Get-Content $AgentLog).Count } else { 0 }
 Clear-Host
 Write-Host "SNA Lab Route 1 agent installed on $env:COMPUTERNAME - running first pull from GitHub..." -ForegroundColor Cyan

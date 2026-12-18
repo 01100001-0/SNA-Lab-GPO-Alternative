@@ -78,7 +78,15 @@ function Get-GroupMemberNames {
 # 1. Policy version: GitHub vs this laptop
 try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    $remote = Invoke-RestMethod -Uri ('{0}?nocache={1}' -f $PolicyUrl, [DateTime]::UtcNow.Ticks) -Headers @{ 'Cache-Control' = 'no-cache' }
+    $policySource = '{0}?nocache={1}' -f $PolicyUrl, [DateTime]::UtcNow.Ticks
+    try {
+        $body = (Invoke-WebRequest -Uri 'https://api.github.com/repos/01100001-0/SNA-Lab-GPO-Alternative/commits/main' -UseBasicParsing -TimeoutSec 15 `
+                    -Headers @{ Accept = 'application/vnd.github.sha'; 'User-Agent' = 'SNA-Lab-Verify' }).Content
+        if ($body -is [byte[]]) { $body = [Text.Encoding]::ASCII.GetString($body) }
+        $sha = ([string]$body).Trim()
+        if ($sha -match '^[0-9a-f]{40}$') { $policySource = "https://raw.githubusercontent.com/01100001-0/SNA-Lab-GPO-Alternative/$sha/Q3-Route1-ClientPull/Set-ClientPolicy.ps1" }
+    } catch { }
+    $remote = Invoke-RestMethod -Uri $policySource -Headers @{ 'Cache-Control' = 'no-cache' }
     $gitVersion = if ($remote -match "\`$PolicyVersion\s*=\s*'([^']+)'") { $Matches[1] } else { 'unknown' }
 } catch { $gitVersion = 'unreachable' }
 $state = if (Test-Path (Join-Path $Root 'state.json')) { Get-Content (Join-Path $Root 'state.json') -Raw | ConvertFrom-Json } else { $null }

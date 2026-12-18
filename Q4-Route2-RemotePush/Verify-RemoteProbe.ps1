@@ -69,7 +69,15 @@ Add-Check 'Defrag exit code in log' 'ExitCode : 0' "$exitLine" ($exitLine -match
 $row = $null
 try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    $json  = Invoke-RestMethod -Uri ('{0}?nocache={1}' -f $AuditUrl, [DateTime]::UtcNow.Ticks) -Headers @{ 'Cache-Control' = 'no-cache' }
+    $source = '{0}?nocache={1}' -f $AuditUrl, [DateTime]::UtcNow.Ticks
+    try {
+        $body = (Invoke-WebRequest -Uri 'https://api.github.com/repos/01100001-0/SNA-Lab-GPO-Alternative/commits/main' -UseBasicParsing -TimeoutSec 15 `
+                    -Headers @{ Accept = 'application/vnd.github.sha'; 'User-Agent' = 'SNA-Lab-Verify' }).Content
+        if ($body -is [byte[]]) { $body = [Text.Encoding]::ASCII.GetString($body) }
+        $sha = ([string]$body).Trim()
+        if ($sha -match '^[0-9a-f]{40}$') { $source = $AuditUrl -replace '/main/', "/$sha/" }
+    } catch { }
+    $json  = Invoke-RestMethod -Uri $source -Headers @{ 'Cache-Control' = 'no-cache' }
     $audit = if ($json -is [string]) { $json | ConvertFrom-Json } else { $json }
     $row   = $audit.Results | Where-Object { $myIps -contains $_.IP } | Select-Object -First 1
 } catch { $audit = $null }
