@@ -151,14 +151,14 @@ if ($missing) {
 Write-Step 'Sweeping target IP matrix'
 $matrix = foreach ($ip in $Targets) {
     $ping  = Test-Connection -ComputerName $ip -Count 1 -Quiet -ErrorAction SilentlyContinue
-    $ports = [ordered]@{}
-    foreach ($p in $Ports) { $ports["$p"] = Test-TcpPort -Ip $ip -Port $p }
+    $portMap = [ordered]@{}
+    foreach ($p in $Ports) { $portMap["$p"] = Test-TcpPort -Ip $ip -Port $p }
     $winrm = if ($localIps -contains $ip) { 'LOCAL' } else { Test-TcpPort -Ip $ip -Port 5985 }
     $mac   = (Get-NetNeighbor -IPAddress $ip -ErrorAction SilentlyContinue | Where-Object LinkLayerAddress | Select-Object -First 1).LinkLayerAddress
     [pscustomobject]@{
-        IP = $ip; Ping = $(if ($ping) { 'UP' } else { 'NO REPLY' }); Ports = $ports; WinRM = $winrm
+        IP = $ip; Ping = $(if ($ping) { 'UP' } else { 'NO REPLY' }); Ports = $portMap; WinRM = $winrm
         MAC = $(if ($localIps -contains $ip) { 'this laptop' } else { $mac })
-        Online = ($ping -or $winrm -in 'OPEN', 'LOCAL' -or ($ports.Values -contains 'OPEN'))
+        Online = ($ping -or $winrm -in 'OPEN', 'LOCAL' -or ($portMap.Values -contains 'OPEN'))
     }
 }
 $matrix | Select-Object IP, Ping, @{ n = 'Ports'; e = { ($_.Ports.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join '  ' } }, WinRM, MAC |
