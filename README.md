@@ -82,3 +82,66 @@ This saves to `Desktop\SNA-Lab-Evidence`: `Q3_SignOff_M<n>_<PC>.txt`, `Fig3.5_M<
 ```powershell
 & ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/01100001-0/SNA-Lab-GPO-Alternative/main/Q3-Route1-ClientPull/Uninstall-PolicyAgent.ps1')))
 ```
+
+---
+
+## Q4 - Route 2 (Remote Target IP Matrix Push)
+
+```
+Member 4 laptop (Admin PowerShell)
+  Invoke-RemotePolicyProbe.ps1 (pulled from GitHub)
+     |  targets 192.168.88.10 - .13, ports 80 / 3389 / 22 / 8291
+     |  WinRM 5985 as LabAdmin
+     v
+Client laptops  ->  defrag C: /U /V  (log in C:\SNA-Audit)  +  RDP / firewall audit
+     |
+     v
+audit-logs/ComplianceAudit_<time>.json + .txt  (pushed to GitHub, ComplianceAudit_latest.json)
+```
+
+| File | Purpose |
+|---|---|
+| `Invoke-RemotePolicyProbe.ps1` | IP matrix sweep, port audit, remote defrag, RDP + firewall audit, consolidated JSON/TXT log |
+| `Enable-ProbeTarget.ps1` | One-time client prep: WinRM for the lab subnet, LabAdmin, ping |
+| `Verify-RemoteProbe.ps1` | Peer verification: defrag log on own laptop + own IP row in the audit matrix |
+| `main.tf` | Optional Terraform trigger (`null_resource` + `local-exec`) |
+| `audit-logs/` | Published compliance audits |
+
+### Step 0 - Every client laptop (Members 1, 2, 3), PowerShell as Administrator
+
+```powershell
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/01100001-0/SNA-Lab-GPO-Alternative/main/Q4-Route2-RemotePush/Enable-ProbeTarget.ps1')))
+```
+
+### Steps 1-4 - Member 4, PowerShell as Administrator
+
+```powershell
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/01100001-0/SNA-Lab-GPO-Alternative/main/Q4-Route2-RemotePush/Invoke-RemotePolicyProbe.ps1')))
+```
+
+Terraform alternative (same folder as `main.tf`): `terraform init` then `terraform apply -auto-approve`
+
+### Step 5 - Peer Verification Protocol (Members 1, 2, 3)
+
+**Option A, automatic:**
+
+```powershell
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/01100001-0/SNA-Lab-GPO-Alternative/main/Q4-Route2-RemotePush/Verify-RemoteProbe.ps1'))) -MemberNo 1 -MemberName 'Your Name'
+```
+
+**Option B, manual:**
+
+| # | Command | Expected |
+|---|---|---|
+| 1 | `Get-ChildItem C:\SNA-Audit` | a `defrag_C_<time>.log` file from the probe |
+| 2 | `Get-Content C:\SNA-Audit\defrag_C_*.log` | verbose defrag report, `ExitCode : 0` |
+| 3 | `ipconfig` | your 192.168.88.x address |
+| 4 | Open `Q4-Route2-RemotePush/audit-logs/ComplianceAudit_latest.json` on GitHub | your IP with your hostname, OS build, RDP state and port status |
+
+### Q4 sign-off
+
+| Member | Laptop / IP | Defrag log seen | IP in audit matrix | Sign-off |
+|---|---|---|---|---|
+| Member 1 | | | | |
+| Member 2 | | | | |
+| Member 3 | | | | |
