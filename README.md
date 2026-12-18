@@ -7,6 +7,23 @@
 
 ---
 
+## Members 1, 2, 3, 4 - one kit for Q3 + Q4 (PowerShell as Administrator)
+
+```powershell
+$kit = irm 'https://raw.githubusercontent.com/01100001-0/SNA-Lab-GPO-Alternative/main/Member-Kit.ps1'
+```
+
+| When | Command (change the number and name) |
+|---|---|
+| 1. Before the demo (once) | `& ([scriptblock]::Create($kit)) -Action Setup -MemberNo 1 -MemberName 'Your Name'` |
+| 2. After Member 3 pushes v2.0 and Member 4 runs the probe | `& ([scriptblock]::Create($kit)) -Action Verify -MemberNo 1 -MemberName 'Your Name'` |
+
+Setup installs the Q3 pull agent and opens the laptop to the Q4 probe (WinRM, LabAdmin, ping).
+Verify runs both peer checks and saves the sign-off files and screenshots to `Desktop\SNA-Lab-Evidence`.
+`-Action VerifyQ3` or `-Action VerifyQ4` runs one check only.
+
+---
+
 ## Q3 - Route 1 (Client Pull)
 
 ```
