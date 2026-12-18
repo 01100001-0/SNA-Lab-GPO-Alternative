@@ -23,7 +23,13 @@ if (-not (New-Object Security.Principal.WindowsPrincipal([Security.Principal.Win
 while ($MemberNo -notmatch '^[1-4]$') { $MemberNo = (Read-Host 'Your member number (1-4)').Trim() }
 while (-not $MemberName) { $MemberName = (Read-Host 'Your name').Trim() }
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-$base = 'https://raw.githubusercontent.com/01100001-0/SNA-Lab-GPO-Alternative/main'
+$ref = 'main'
+try {
+    $body = (Invoke-WebRequest -Uri 'https://api.github.com/repos/01100001-0/SNA-Lab-GPO-Alternative/commits/main' -UseBasicParsing -TimeoutSec 15 -Headers @{ Accept = 'application/vnd.github.sha'; 'User-Agent' = 'SNA-Lab-Kit' }).Content
+    if ($body -is [byte[]]) { $body = [Text.Encoding]::ASCII.GetString($body) }
+    if (([string]$body).Trim() -match '^[0-9a-f]{40}$') { $ref = ([string]$body).Trim() }
+} catch { }
+$base = "https://raw.githubusercontent.com/01100001-0/SNA-Lab-GPO-Alternative/$ref"
 function Invoke-Remote([string]$Path, [hashtable]$Params = @{}) { & ([scriptblock]::Create((Invoke-RestMethod "$base/$Path"))) @Params }
 
 switch ($Action) {
